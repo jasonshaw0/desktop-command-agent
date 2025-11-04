@@ -100,25 +100,35 @@ class PlaywrightComputer(Computer):
     def __enter__(self):
         print("Creating session...")
         self._playwright = sync_playwright().start()
+        args_list = [
+            "--disable-extensions",
+            "--disable-file-system",
+            "--disable-plugins",
+            "--disable-dev-shm-usage",
+            "--disable-background-networking",
+            "--disable-default-apps",
+            "--disable-sync",
+        ]
+
+        start_maximized = str(os.environ.get("PLAYWRIGHT_START_MAXIMIZED", "false")).lower() in ("1", "true", "yes", "on")
+        fullscreen = str(os.environ.get("PLAYWRIGHT_FULLSCREEN", "false")).lower() in ("1", "true", "yes", "on")
+
+        if fullscreen:
+            args_list.append("--start-fullscreen")
+        elif start_maximized:
+            args_list.append("--start-maximized")
+
         self._browser = self._playwright.chromium.launch(
-            args=[
-                "--disable-extensions",
-                "--disable-file-system",
-                "--disable-plugins",
-                "--disable-dev-shm-usage",
-                "--disable-background-networking",
-                "--disable-default-apps",
-                "--disable-sync",
-                # No '--no-sandbox' arg means the sandbox is on.
-            ],
-            headless=bool(os.environ.get("PLAYWRIGHT_HEADLESS", False)),
+            args=args_list,
+            headless=str(os.environ.get("PLAYWRIGHT_HEADLESS", "false")).lower() in ("1", "true", "yes", "on"),
         )
-        self._context = self._browser.new_context(
-            viewport={
-                "width": self._screen_size[0],
-                "height": self._screen_size[1],
-            }
-        )
+
+        viewport_value = None if (start_maximized or fullscreen) else {
+            "width": self._screen_size[0],
+            "height": self._screen_size[1],
+        }
+
+        self._context = self._browser.new_context(viewport=viewport_value)
         self._page = self._context.new_page()
         self._page.goto(self._initial_url)
 
@@ -153,13 +163,15 @@ class PlaywrightComputer(Computer):
     def click_at(self, x: int, y: int):
         self.highlight_mouse(x, y)
         self._page.mouse.click(x, y)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
         return self.current_state()
 
     def hover_at(self, x: int, y: int):
         self.highlight_mouse(x, y)
         self._page.mouse.move(x, y)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
         return self.current_state()
 
     def type_text_at(
@@ -172,7 +184,8 @@ class PlaywrightComputer(Computer):
     ) -> EnvState:
         self.highlight_mouse(x, y)
         self._page.mouse.click(x, y)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
 
         if clear_before_typing:
             if sys.platform == "darwin":
@@ -182,11 +195,14 @@ class PlaywrightComputer(Computer):
             self.key_combination(["Delete"])
 
         self._page.keyboard.type(text)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
 
         if press_enter:
             self.key_combination(["Enter"])
-        self._page.wait_for_load_state()
+        # After Enter, a small wait can be valuable only if configured
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
         return self.current_state()
 
     def _horizontal_document_scroll(
@@ -226,7 +242,8 @@ class PlaywrightComputer(Computer):
         self.highlight_mouse(x, y)
 
         self._page.mouse.move(x, y)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
 
         dx = 0
         dy = 0
@@ -242,7 +259,8 @@ class PlaywrightComputer(Computer):
             raise ValueError("Unsupported direction: ", direction)
 
         self._page.mouse.wheel(dx, dy)
-        self._page.wait_for_load_state()
+        if str(os.environ.get("PLAYWRIGHT_WAIT_AFTER_ACTIONS", "false")).lower() in ("1", "true", "yes", "on"):
+            self._page.wait_for_load_state()
         return self.current_state()
 
     def wait_5_seconds(self) -> EnvState:
@@ -302,17 +320,27 @@ class PlaywrightComputer(Computer):
     def current_state(self) -> EnvState:
         self._page.wait_for_load_state()
         # Even if Playwright reports the page as loaded, it may not be so.
-        # Add a manual sleep to make sure the page has finished rendering.
-        time.sleep(0.5)
+        # Add a small, configurable delay to ensure rendering completes.
+        try:
+            delay_ms = int(os.environ.get("PLAYWRIGHT_RENDER_DELAY_MS", "150"))
+        except Exception:
+            delay_ms = 150
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
         screenshot_bytes = self._page.screenshot(type="png", full_page=False)
         return EnvState(screenshot=screenshot_bytes, url=self._page.url)
 
     def screen_size(self) -> tuple[int, int]:
         viewport_size = self._page.viewport_size
-        # If available, try to take the local playwright viewport size.
         if viewport_size:
             return viewport_size["width"], viewport_size["height"]
-        # If unavailable, fall back to the original provided size.
+        # Try to query the actual window size when viewport is disabled (maximized/fullscreen)
+        try:
+            dims = self._page.evaluate("({width: window.innerWidth, height: window.innerHeight})")
+            if isinstance(dims, dict) and "width" in dims and "height" in dims:
+                return int(dims["width"]), int(dims["height"])
+        except Exception:
+            pass
         return self._screen_size
 
     def highlight_mouse(self, x: int, y: int):
@@ -343,5 +371,10 @@ class PlaywrightComputer(Computer):
         }}
     """
         )
-        # Wait a bit for the user to see the cursor.
-        time.sleep(1)
+        # Wait a bit for the user to see the cursor (configurable)
+        try:
+            highlight_ms = int(os.environ.get("PLAYWRIGHT_HIGHLIGHT_MS", "200"))
+        except Exception:
+            highlight_ms = 200
+        if highlight_ms > 0:
+            time.sleep(highlight_ms / 1000.0)

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import os
-from typing import Literal, Optional, Union, Any
+from typing import Literal, Optional, Union, Any, Callable
 from google import genai
 from google.genai import types
 import termcolor
@@ -67,43 +67,53 @@ class BrowserAgent:
         query: str,
         model_name: str,
         verbose: bool = True,
+        excluded_predefined_functions: Optional[list[str]] = None,
+        custom_functions: Optional[list[types.FunctionDeclaration]] = None,
+        temperature: float = 1,
+        top_p: float = 0.95,
+        top_k: int = 40,
+        max_output_tokens: int = 8192,
+        safety_confirmation_handler: Optional[Callable[[dict[str, Any]], Literal["CONTINUE", "TERMINATE"]]] = None,
+        stop_event: Optional[Any] = None,
+        system_instruction_text: Optional[str] = None,
     ):
         self._browser_computer = browser_computer
         self._query = query
         self._model_name = model_name
         self._verbose = verbose
         self.final_reasoning = None
+        self._safety_confirmation_handler = safety_confirmation_handler
+        self._stop_event = stop_event
         self._client = genai.Client(
             api_key=os.environ.get("GEMINI_API_KEY"),
             vertexai=os.environ.get("USE_VERTEXAI", "0").lower() in ["true", "1"],
             project=os.environ.get("VERTEXAI_PROJECT"),
             location=os.environ.get("VERTEXAI_LOCATION"),
         )
-        self._contents: list[Content] = [
-            Content(
-                role="user",
-                parts=[
-                    Part(text=self._query),
-                ],
+        self._contents: list[Content] = []
+        if system_instruction_text:
+            self._contents.append(
+                Content(role="user", parts=[Part(text=f"[SYSTEM]\n{system_instruction_text}")])
             )
-        ]
+        self._contents.append(
+            Content(role="user", parts=[Part(text=self._query)])
+        )
 
-        # Exclude any predefined functions here.
-        excluded_predefined_functions = []
+        # Resolve exclusions and custom functions
+        excluded_predefined_functions = excluded_predefined_functions or []
 
-        # Add your own custom functions here.
-        custom_functions = [
-            # For example:
-            types.FunctionDeclaration.from_callable(
-                client=self._client, callable=multiply_numbers
-            )
-        ]
+        if custom_functions is None:
+            custom_functions = [
+                types.FunctionDeclaration.from_callable(
+                    client=self._client, callable=multiply_numbers
+                )
+            ]
 
         self._generate_content_config = GenerateContentConfig(
-            temperature=1,
-            top_p=0.95,
-            top_k=40,
-            max_output_tokens=8192,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            max_output_tokens=max_output_tokens,
             tools=[
                 types.Tool(
                     computer_use=types.ComputerUse(
@@ -391,6 +401,8 @@ class BrowserAgent:
     ) -> Literal["CONTINUE", "TERMINATE"]:
         if safety["decision"] != "require_confirmation":
             raise ValueError(f"Unknown safety decision: safety['decision']")
+        if getattr(self, "_safety_confirmation_handler", None):
+            return self._safety_confirmation_handler(safety)
         termcolor.cprint(
             "Safety service requires explicit confirmation!",
             color="yellow",
@@ -407,6 +419,8 @@ class BrowserAgent:
     def agent_loop(self):
         status = "CONTINUE"
         while status == "CONTINUE":
+            if getattr(self, "_stop_event", None) and getattr(self._stop_event, "is_set", lambda: False)():
+                break
             status = self.run_one_iteration()
 
     def denormalize_x(self, x: int) -> int:

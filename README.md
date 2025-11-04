@@ -78,6 +78,24 @@ source .venv/bin/activate
 
 Replace `YOUR_PROJECT_ID` and `YOUR_LOCATION` with your actual project and location.
 
+### 2b. Interactive CLI (recommended)
+
+You can use the interactive CLI to set your API keys and defaults. It stores settings in `~/.computer_use_preview/config.json` and applies them automatically on each run.
+
+```bash
+python main.py --configure   # guides you through setup and saves config
+python main.py --interactive # setup (if needed) and run an agent session
+```
+
+During setup, you can:
+
+- Select provider (Developer API or Vertex AI)
+- Enter `GEMINI_API_KEY` or Vertex project/location
+- Playwright is the only environment
+- Choose default model and initial URL
+- Toggle headless mode and mouse highlighting
+- Exclude any built-in computer-use functions
+
 ### 3. Running the Tool
 
 The primary way to use the tool is via the `main.py` script.
@@ -90,10 +108,7 @@ python main.py --query "Go to Google and type 'Hello World' into the search bar"
 
 **Available Environments:**
 
-You can specify a particular environment with the ```--env <environment>``` flag.  Available options:
-
-- `playwright`: Runs the browser locally using Playwright.
-- `browserbase`: Connects to a Browserbase instance.
+Runs the browser locally using Playwright.
 
 **Local Playwright**
 
@@ -109,12 +124,20 @@ You can also specify an initial URL for the Playwright environment:
 python main.py --query="Go to Google and type 'Hello World' into the search bar" --env="playwright" --initial_url="https://www.google.com/search?q=latest+AI+news"
 ```
 
-**Browserbase**
+**Small GUI**
 
-Runs the agent using Browserbase as the browser backend. Ensure the proper Browserbase environment variables are set:`BROWSERBASE_API_KEY` and `BROWSERBASE_PROJECT_ID`.
+You can launch a simple Tkinter UI:
 
 ```bash
-python main.py --query="Go to Google and type 'Hello World' into the search bar" --env="browserbase"
+python main.py --ui
+```
+
+### 3b. Interactive Run
+
+If you omit `--query` and use `--interactive`, you'll be prompted for it at runtime:
+
+```bash
+python main.py --interactive
 ```
 
 ## Agent CLI
@@ -125,15 +148,26 @@ The `main.py` script is the command-line interface (CLI) for running the browser
 
 | Argument | Description | Required | Default | Supported Environment(s) |
 |-|-|-|-|-|
-| `--query` | The natural language query for the browser agent to execute. | Yes | N/A | All |
-| `--env` | The computer use environment to use. Must be one of the following: `playwright`, or `browserbase` | No | N/A | All |
+| `--query` | The natural language query for the browser agent to execute. | No (required unless `--interactive`) | N/A | All |
+| `--env` | Deprecated; Playwright is the only environment now. | No | N/A | All |
 | `--initial_url` | The initial URL to load when the browser starts. | No | https://www.google.com | All |
 | `--highlight_mouse` | If specified, the agent will attempt to highlight the mouse cursor's position in the screenshots. This is useful for visual debugging. | No | False (not highlighted) | `playwright` |
+| `--model` | The model to use. | No | gemini-2.5-computer-use-preview-10-2025 | All |
+| `--interactive` | Launch interactive setup and run. | No | N/A | All |
+| `--configure` | Launch interactive setup, save config, and exit. | No | N/A | All |
+| `--ui` | Launch a small Tkinter GUI. | No | N/A | All |
+| `--api_key` | Gemini API key (overrides saved config). | No | N/A | Developer |
+| `--use_vertexai` | Use Vertex AI instead of Gemini Developer API. | No | False | Vertex |
+| `--vertex_project` | Vertex project ID. | No | N/A | Vertex |
+| `--vertex_location` | Vertex location (e.g., us-central1). | No | N/A | Vertex |
+| `--headless`/`--no-headless` | Force Playwright headless/headed (overrides config). | No | N/A | Playwright |
+| `--exclude` | Exclude a built-in computer-use function (repeatable). | No | [] | All |
 
 ### Environment Variables
 
 | Variable | Description | Required |
 |-|-|-|
 | GEMINI_API_KEY | Your API key for the Gemini model. | Yes |
-| BROWSERBASE_API_KEY | Your API key for Browserbase. | Yes (when using the browserbase environment) |
-| BROWSERBASE_PROJECT_ID | Your Project ID for Browserbase. | Yes (when using the browserbase environment) |
+ 
+
+The interactive CLI will set these for the current process and persist defaults to `~/.computer_use_preview/config.json`.

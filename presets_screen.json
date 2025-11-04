@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Open Notepad and type Hello World",
+    "query": "Open Notepad and type 'Hello World'"
+  },
+  {
+    "name": "Open Calculator",
+    "query": "Open Calculator and compute 123 * 45"
+  },
+  {
+    "name": "Take a screenshot",
+    "query": "Take a screenshot of the desktop and open it"
+  },
+  {
+    "name": "Open Settings",
+    "query": "Open Windows Settings and navigate to Display settings"
+  }
+]
+

@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Google: Hello World",
+    "query": "Go to Google and type 'Hello World' into the search bar"
+  },
+  {
+    "name": "Search latest AI news",
+    "query": "Open Google and search for latest AI news, then scroll down"
+  },
+  {
+    "name": "Visit jason-shaw.com",
+    "query": "Navigate to https://jason-shaw.com and click the Contact button on the left side of the screen."
+  },
+  {
+    "name": "Docs: Playwright",
+    "query": "Open https://playwright.dev/ and search for 'keyboard press'"
+  }
+]
+
